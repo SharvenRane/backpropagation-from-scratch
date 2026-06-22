@@ -1,101 +1,80 @@
-# Backpropagation From Scratch
+# backpropagation from scratch
 
-Neural network and backpropagation implemented in pure NumPy with visual explanations
+A compact multi layer perceptron and the backpropagation algorithm written in
+pure NumPy. There is no deep learning framework here. The forward pass, the
+backward pass, and the optimiser step are all spelled out so you can read every
+line of the math and check it against a numerical gradient.
 
-`backpropagation` `from-scratch` `numpy` `deep-learning` `tutorial`
+The network targets a two class problem. Its shape is
 
-## Overview
+```
+input -> Linear -> tanh -> Linear -> sigmoid -> probability
+```
 
-This repository implements a complete pipeline for **backpropagation from scratch**, covering
-data preprocessing, model training, evaluation, and deployment.
+Training minimises binary cross entropy with plain stochastic gradient descent.
 
-## Features
+## Why this exists
 
-- Clean, modular PyTorch implementation
-- Reproducible experiments with MLflow tracking
-- Comprehensive evaluation with standard benchmarks
-- ONNX export for production deployment
-- Detailed documentation and usage examples
+Most people learn backpropagation by reading about it and then trusting a
+library to do it for them. This repo takes the other path. Every derivative in
+the backward pass is worked out by hand, and a test confirms those analytic
+gradients agree with a finite difference estimate to within a tight tolerance.
+If the derivation were wrong, the test would catch it.
 
-## Installation
+## Layout
 
-```bash
-git clone https://github.com/YOUR_USERNAME/backpropagation-from-scratch.git
-cd backpropagation-from-scratch
+```
+src/mlp.py          the MLP class, sigmoid, and the loss function
+tests/              pytest suite (gradient check and training behaviour)
+requirements.txt    runtime and test dependencies
+```
+
+## Install
+
+```
 pip install -r requirements.txt
 ```
 
-## Quick Start
+## Quick start
 
 ```python
-from src.model import Model
-from src.trainer import Trainer
-from src.config import Config
+import numpy as np
+from src.mlp import MLP
 
-config = Config.from_yaml("configs/default.yaml")
-model = Model(config)
-trainer = Trainer(model, config)
-trainer.train()
+# Toy XOR style cloud that a linear model cannot separate.
+rng = np.random.default_rng(0)
+X = rng.normal(size=(100, 2))
+y = (X[:, 0] * X[:, 1] > 0).astype(float)
+
+model = MLP(n_input=2, n_hidden=8, seed=42)
+history = model.fit(X, y, lr=0.5, epochs=300)
+
+print("first loss:", history[0])
+print("last loss:", history[-1])
+print("accuracy:", float(np.mean(model.predict(X) == y)))
 ```
 
-## Project Structure
+## How the gradients work
+
+The output layer pairs a sigmoid with binary cross entropy. That pairing gives
+a clean gradient at the output pre activation, namely `(prob - y) / n`. From
+there the chain rule walks the gradient back through the second weight matrix,
+through the tanh nonlinearity using its derivative `1 - tanh(z)^2`, and finally
+into the first weight matrix. All of this lives in `MLP.backward`.
+
+## Tests
+
+Run the suite with pytest:
 
 ```
-backpropagation-from-scratch/
-├── src/
-│   ├── model.py        # Model architecture
-│   ├── dataset.py      # Data loading and preprocessing
-│   ├── trainer.py      # Training loop
-│   ├── evaluate.py     # Evaluation metrics
-│   └── utils.py        # Helper utilities
-├── configs/
-│   └── default.yaml    # Default configuration
-├── notebooks/
-│   └── exploration.ipynb
-├── tests/
-│   └── test_model.py
-├── requirements.txt
-└── README.md
+pytest tests/ -q
 ```
 
-## Results
-
-| Model | Dataset | Metric | Score |
-|-------|---------|--------|-------|
-| Baseline | Standard | Primary | - |
-| Ours | Standard | Primary | - |
-
-## Usage
-
-```bash
-# Train
-python train.py --config configs/default.yaml
-
-# Evaluate
-python evaluate.py --checkpoint checkpoints/best.pth
-
-# Export to ONNX
-python export.py --checkpoint checkpoints/best.pth
-```
-
-## References
-
-- Relevant papers and resources for backpropagation from scratch
-
-## License
-
-MIT
-
-# update 1
-
-# update 3
-
-# update 4
-
-# update 5
-
-# update 8
-
-# update 9
-
-# update 12
+The tests cover two ideas. The first is correctness: a central difference
+gradient check compares the analytic gradients of every parameter against a
+numerical estimate and requires them to match within `1e-6` absolute tolerance.
+The second is behaviour: training on a small XOR cloud has to drive the loss
+down well below its starting value, a single SGD step has to reduce the loss
+locally, and the fitted model has to classify the cloud accurately. The numbers
+you see come from whatever run you execute, so nothing here is hard coded as a
+claimed result.
